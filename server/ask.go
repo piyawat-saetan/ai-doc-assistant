@@ -50,6 +50,8 @@ type askHandler struct {
 	// mock streams a canned answer instead of calling Claude (MOCK_LLM=true). See mock.go.
 	mock      bool
 	mockDelay time.Duration
+	// demo (DEMO=true) is a public deployment: the canned answer explains the demo instead of setup steps.
+	demo bool
 }
 
 // ServeHTTP streams Claude's answer as Server-Sent Events:

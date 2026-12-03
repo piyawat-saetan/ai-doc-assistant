@@ -32,15 +32,22 @@ func main() {
 		return
 	}
 
-	mock := getenv("MOCK_LLM", "") == "true"
+	// DEMO=true is for a public deployment: it must never spend money, whatever keys are set.
+	// Answers are canned (mock) and search is keyword-only, so neither Claude nor Voyage is called.
+	demo := getenv("DEMO", "") == "true"
+	mock := demo || getenv("MOCK_LLM", "") == "true"
+	searchMode := os.Getenv("SEARCH")
 	noKey := os.Getenv("ANTHROPIC_API_KEY") == "" && os.Getenv("ANTHROPIC_AUTH_TOKEN") == ""
 	switch {
+	case demo:
+		searchMode = "bm25"
+		log.Print("DEMO=true: canned answers and keyword search; no paid API is called")
 	case mock:
 		log.Print("MOCK_LLM=true: /api/ask streams a canned answer; Claude is not called")
 	case noKey:
 		log.Print("warning: ANTHROPIC_API_KEY is not set; /api/ask will fail. Put it in server/.env (or set MOCK_LLM=true)")
 	}
-	index, err := newRetriever(context.Background(), os.Getenv("SEARCH"), docs)
+	index, err := newRetriever(context.Background(), searchMode, docs)
 	if err != nil {
 		log.Printf("warning: %v; using keyword search", err)
 		index = keywordRetriever{newSearchIndex(docs)}
@@ -57,17 +64,23 @@ func main() {
 		index:     index,
 		noKey:     noKey,
 		mock:      mock,
+		demo:      demo,
 		mockDelay: 60 * time.Millisecond,
 	}
 
 	r := gin.Default()
 	r.GET("/api/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "demo": demo})
 	})
 	r.GET("/api/docs", func(c *gin.Context) {
 		c.JSON(http.StatusOK, docs)
 	})
 	r.POST("/api/ask", ask.handle)
+
+	// WEB_DIR (the built web app, web/dist) lets one server host both the page and the API, as in the Docker image.
+	if dir := os.Getenv("WEB_DIR"); dir != "" {
+		serveWeb(r, dir)
+	}
 
 	addr := ":" + getenv("PORT", "8080")
 	if err := r.Run(addr); err != nil {

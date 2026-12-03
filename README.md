@@ -26,6 +26,19 @@ npm install
 npm run dev         # http://localhost:5173
 ```
 
+## Demo (free to run)
+
+`DEMO=true` is for a public deployment: answers are canned and search is keyword-only, so neither Claude nor Voyage
+is called, whatever keys are set. The page says so in a banner. The manual search and the `[n]` citations are real.
+
+```sh
+docker build -t ai-doc-assistant .
+docker run -p 8080:8080 ai-doc-assistant   # web app + API on http://localhost:8080
+```
+
+`render.yaml` deploys the same image to Render's free plan from `main` (it sleeps when idle; the first visit after that takes about a minute).
+Without Docker: build the web app (`npm run build` in `web/`), then run the server with `DEMO=true WEB_DIR=../web/dist`.
+
 ## Evals
 
 30 questions with expected answers, fixed before the first run ([evals/README.md](evals/README.md)).

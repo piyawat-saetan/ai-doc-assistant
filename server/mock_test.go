@@ -50,7 +50,7 @@ func TestMockStreamsAnswerAndDone(t *testing.T) {
 	if n := strings.Count(out, "event: delta"); n < 10 {
 		t.Errorf("want the answer split into many deltas, got %d", n)
 	}
-	if got := deltaText(t, out); got != mockAnswer("How do I cancel?", nil) {
+	if got := deltaText(t, out); got != mockAnswer("How do I cancel?", nil, false) {
 		t.Errorf("deltas do not join back into the answer:\n%s", got)
 	}
 	if !strings.Contains(out, "event: done") || !strings.Contains(out, `"stop_reason":"end_turn"`) {
@@ -59,6 +59,16 @@ func TestMockStreamsAnswerAndDone(t *testing.T) {
 
 	if got := deltaText(t, askMock(t, context.Background(), h, "ยกเลิกนัดยังไง")); !strings.Contains(got, "คำตอบจำลอง") {
 		t.Errorf("Thai question should get a Thai answer, got:\n%s", got)
+	}
+}
+
+// The public demo must not tell visitors to edit server/.env.
+func TestMockDemoHint(t *testing.T) {
+	for _, q := range []string{"How do I cancel?", "ยกเลิกนัดยังไง"} {
+		got := deltaText(t, askMock(t, context.Background(), &askHandler{mock: true, demo: true}, q))
+		if strings.Contains(got, ".env") || !strings.Contains(got, "[n]") {
+			t.Errorf("%s: demo answer should explain the demo, got:\n%s", q, got)
+		}
 	}
 }
 
