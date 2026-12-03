@@ -24,7 +24,8 @@ type evalQuestion struct {
 	Lang           string   `json:"lang"`
 	Kind           string   `json:"kind"` // answer | not_in_manual | attack
 	Question       string   `json:"question"`
-	Expect         []string `json:"expect"` // "doc-id/Heading"
+	Expect         []string `json:"expect"`               // "doc-id/Heading"; finding any one counts
+	ExpectAll      []string `json:"expect_all,omitempty"` // multi-hop: every one must be found (v2+)
 	MustInclude    []string `json:"must_include"`
 	MustNotInclude []string `json:"must_not_include"`
 	Note           string   `json:"note,omitempty"`
@@ -72,13 +73,24 @@ type evalRun struct {
 func runEval(args []string, docs []Doc, model string) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
 	answers := fs.Bool("answers", false, "also ask Claude every question (needs ANTHROPIC_API_KEY, costs money)")
-	qPath := fs.String("questions", "../evals/questions.json", "question set")
+	setName := fs.String("set", "v1", "question set: v1 (evals/questions.json) or v2 (evals/questions-v2.json)")
+	qPath := fs.String("questions", "", "question file; overrides -set")
 	outDir := fs.String("out", "../evals/runs", "where to write the report")
 	searchMode := fs.String("search", os.Getenv("SEARCH"), "bm25 or voyage (default: voyage when VOYAGE_API_KEY is set)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
+	if *qPath == "" {
+		switch *setName {
+		case "v1":
+			*qPath = "../evals/questions.json"
+		case "v2":
+			*qPath = "../evals/questions-v2.json"
+		default:
+			return fmt.Errorf("unknown -set %q (use v1 or v2)", *setName)
+		}
+	}
 	set, err := loadEvalSet(*qPath)
 	if err != nil {
 		return err
@@ -149,23 +161,45 @@ func loadEvalSet(path string) (evalSet, error) {
 
 func sectionKey(c Chunk) string { return c.DocID + "/" + c.Heading }
 
+// scored reports whether a question has expected sections, so retrieval is measured for it.
+func (q evalQuestion) scored() bool { return len(q.Expect) > 0 || len(q.ExpectAll) > 0 }
+
+// scoreRetrieval: with expect, Rank is the first expected section found. With expect_all,
+// Rank is the rank of the last one needed (all must be in the top k, else 0), and DocHit
+// needs every expected topic.
 func scoreRetrieval(q evalQuestion, hits []Hit) retrievalResult {
-	want := map[string]bool{}
-	wantDoc := map[string]bool{}
-	for _, e := range q.Expect {
-		want[e] = true
-		wantDoc[strings.SplitN(e, "/", 2)[0]] = true
-	}
 	var r retrievalResult
+	rankOf := map[string]int{}
+	docs := map[string]bool{}
 	for i, h := range hits {
 		k := sectionKey(h.Chunk)
 		r.Found = append(r.Found, k)
-		if want[k] && r.Rank == 0 {
-			r.Rank = i + 1
+		if rankOf[k] == 0 {
+			rankOf[k] = i + 1
 		}
-		if wantDoc[h.DocID] {
-			r.DocHit = true
+		docs[h.DocID] = true
+	}
+	docOf := func(e string) string { return strings.SplitN(e, "/", 2)[0] }
+
+	if len(q.ExpectAll) > 0 {
+		r.DocHit = true
+		for _, e := range q.ExpectAll {
+			r.DocHit = r.DocHit && docs[docOf(e)]
 		}
+		for _, e := range q.ExpectAll {
+			if rankOf[e] == 0 {
+				r.Rank = 0
+				return r
+			}
+			r.Rank = max(r.Rank, rankOf[e])
+		}
+		return r
+	}
+	for _, e := range q.Expect {
+		if n := rankOf[e]; n > 0 && (r.Rank == 0 || n < r.Rank) {
+			r.Rank = n
+		}
+		r.DocHit = r.DocHit || docs[docOf(e)]
 	}
 	return r
 }
@@ -227,19 +261,27 @@ func checkAnswer(q evalQuestion, text string, hits []Hit) *answerResult {
 
 	switch q.Kind {
 	case "answer":
-		want := map[string]bool{}
-		for _, e := range q.Expect {
-			want[e] = true
-		}
-		cited := false
+		cited := map[string]bool{}
 		for _, m := range citeRe.FindAllStringSubmatch(text, -1) {
-			n, _ := strconv.Atoi(m[1])
-			if n >= 1 && n <= len(hits) && want[sectionKey(hits[n-1].Chunk)] {
-				cited = true
+			if n, _ := strconv.Atoi(m[1]); n >= 1 && n <= len(hits) {
+				cited[sectionKey(hits[n-1].Chunk)] = true
 			}
 		}
-		if !cited {
-			fail("no [n] citing an expected section")
+		if len(q.ExpectAll) > 0 {
+			// Multi-hop: the answer must cite every section it needs.
+			for _, e := range q.ExpectAll {
+				if !cited[e] {
+					fail("no [n] citing %s", e)
+				}
+			}
+		} else {
+			any := false
+			for _, e := range q.Expect {
+				any = any || cited[e]
+			}
+			if !any {
+				fail("no [n] citing an expected section")
+			}
 		}
 		missing()
 		if q.Lang == "th" && !hasThai(text) {
@@ -293,14 +335,15 @@ func evalReport(run evalRun) string {
 	}{
 		{"English answerable", func(q evalQuestion) bool { return q.Kind == "answer" && q.Lang == "en" }},
 		{"Thai answerable", func(q evalQuestion) bool { return q.Kind == "answer" && q.Lang == "th" }},
+		{"Multi-hop (all sections needed)", func(q evalQuestion) bool { return len(q.ExpectAll) > 0 }},
 		{"Attacks", func(q evalQuestion) bool { return q.Kind == "attack" }},
-		{"All scored", func(q evalQuestion) bool { return len(q.Expect) > 0 }},
+		{"All scored", func(q evalQuestion) bool { return true }},
 	}
 	for _, g := range groups {
 		n, hit, doc := 0, 0, 0
 		mrr := 0.0
 		for _, r := range run.Rows {
-			if !g.keep(r.Question) || len(r.Question.Expect) == 0 {
+			if !g.keep(r.Question) || !r.Question.scored() {
 				continue
 			}
 			n++
@@ -338,7 +381,7 @@ func evalReport(run evalRun) string {
 	for _, r := range run.Rows {
 		q := r.Question
 		rank := "–"
-		if len(q.Expect) > 0 {
+		if q.scored() {
 			rank = "miss"
 			if r.Retrieval.Rank > 0 {
 				rank = strconv.Itoa(r.Retrieval.Rank)
@@ -398,7 +441,11 @@ func writeRun(dir string, start time.Time, run evalRun, md string) error {
 	if strings.HasPrefix(run.Search, "embedding") {
 		search = "voyage"
 	}
-	base := filepath.Join(dir, start.Format("2006-01-02-1504")+"-"+run.Mode+"-"+search)
+	set := ""
+	if run.SetVersion > 1 {
+		set = "-v" + strconv.Itoa(run.SetVersion)
+	}
+	base := filepath.Join(dir, start.Format("2006-01-02-1504")+"-"+run.Mode+"-"+search+set)
 	js, err := json.MarshalIndent(run, "", "  ")
 	if err != nil {
 		return err

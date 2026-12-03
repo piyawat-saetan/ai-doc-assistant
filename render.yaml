@@ -1,0 +1,14 @@
+# Public demo on Render's free plan, built from the Dockerfile on the main branch.
+# DEMO=true: canned answers and keyword search. Do not add ANTHROPIC_API_KEY or VOYAGE_API_KEY here;
+# DEMO ignores them anyway, so the demo never costs money.
+# The free plan sleeps after ~15 minutes idle; the first visit after that takes about a minute.
+services:
+  - type: web
+    name: ai-doc-assistant-demo
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO
+        value: "true"

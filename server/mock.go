@@ -24,7 +24,7 @@ func (h *askHandler) streamMock(c *gin.Context, question string, hits []Hit) {
 	}
 
 	ctx := c.Request.Context()
-	for _, piece := range splitKeepSpaces(mockAnswer(question, hits)) {
+	for _, piece := range splitKeepSpaces(mockAnswer(question, hits, h.demo)) {
 		select {
 		case <-ctx.Done():
 			return // the user pressed Stop; nobody is listening
@@ -42,7 +42,8 @@ func (h *askHandler) streamMock(c *gin.Context, question string, hits []Hit) {
 
 // mockAnswer answers in Thai when the question has Thai letters, otherwise in English.
 // It names the sections the search found and cites them like a real answer would.
-func mockAnswer(question string, hits []Hit) string {
+// demo replaces the setup hint at the end with a note for visitors of the public demo.
+func mockAnswer(question string, hits []Hit, demo bool) string {
 	q := strings.TrimSpace(question)
 	if len([]rune(q)) > 80 {
 		q = string([]rune(q)[:80]) + "…"
@@ -63,19 +64,25 @@ func mockAnswer(question string, hits []Hit) string {
 	}
 
 	if thai {
+		hint := "ใส่ ANTHROPIC_API_KEY ใน server/.env และลบ MOCK_LLM เพื่อใช้ Claude จริง"
+		if demo {
+			hint = "เดโมนี้ไม่เรียก Claude เพื่อไม่ให้มีค่าใช้จ่าย แต่การค้นคู่มือและ [n] เป็นของจริง กด [1] เพื่อดูข้อความต้นฉบับ"
+		}
 		return "[mock] นี่คือคำตอบจำลอง ไม่ได้เรียก Claude จริง\n\n" +
 			"คำถามของคุณ: \"" + q + "\"\n" + found + "\n\n" +
 			"1. ข้อความนี้ส่งมาทีละคำ เพื่อทดสอบการแสดงผลแบบ streaming\n" +
 			"2. กด Stop ระหว่างนี้เพื่อทดสอบการหยุดคำตอบ\n" +
-			"3. พิมพ์ \"" + mockErrorTrigger + "\" ในคำถามเพื่อดูหน้าตาตอนเกิด error\n\n" +
-			"ใส่ ANTHROPIC_API_KEY ใน server/.env และลบ MOCK_LLM เพื่อใช้ Claude จริง"
+			"3. พิมพ์ \"" + mockErrorTrigger + "\" ในคำถามเพื่อดูหน้าตาตอนเกิด error\n\n" + hint
+	}
+	hint := "Put ANTHROPIC_API_KEY in server/.env and remove MOCK_LLM to use Claude."
+	if demo {
+		hint = "This demo does not call Claude, so it costs nothing to run. The manual search and the [n] citations are real: open [1] to read the section."
 	}
 	return "[mock] This is a canned answer. Claude was not called.\n\n" +
 		"Your question: \"" + q + "\"\n" + found + "\n\n" +
 		"1. This text arrives word by word to test streaming in the UI.\n" +
 		"2. Press Stop now to test cancelling an answer.\n" +
-		"3. Put \"" + mockErrorTrigger + "\" in a question to see the error message.\n\n" +
-		"Put ANTHROPIC_API_KEY in server/.env and remove MOCK_LLM to use Claude."
+		"3. Put \"" + mockErrorTrigger + "\" in a question to see the error message.\n\n" + hint
 }
 
 func hasThai(s string) bool {

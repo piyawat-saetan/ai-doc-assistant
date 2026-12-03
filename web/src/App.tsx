@@ -10,8 +10,17 @@ export default function App() {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [lastUsage, setLastUsage] = useState<DoneInfo | null>(null)
+  const [demo, setDemo] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+
+  // The public demo (server started with DEMO=true) shows a notice that answers are canned.
+  useEffect(() => {
+    fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((health) => setDemo(Boolean(health?.demo)))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -58,7 +67,12 @@ export default function App() {
         onError: setError,
       })
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError('Cannot reach the server. Is "go run ." running in server/?')
+      if ((e as Error).name !== 'AbortError')
+        setError(
+          demo
+            ? 'Cannot reach the server. The free demo sleeps when idle and can take a minute to wake up; try again shortly.'
+            : 'Cannot reach the server. Is "go run ." running in server/?',
+        )
     } finally {
       abortRef.current = null
       setStatus('idle')
@@ -99,6 +113,21 @@ export default function App() {
           New chat
         </button>
       </header>
+
+      {demo && (
+        <p className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
+          <strong className="font-semibold">Demo:</strong> answers are canned, so this page costs nothing to run. The manual
+          search and the [n] citations are real (keyword search, so Thai questions find nothing here).{' '}
+          <a
+            href="https://github.com/piyawat-saetan/ai-doc-assistant"
+            className="underline hover:text-blue-700"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Source and eval results
+          </a>
+        </p>
+      )}
 
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
@@ -175,7 +204,7 @@ export default function App() {
             </button>
           )}
         </form>
-        {lastUsage && (
+        {lastUsage && !demo && (
           <p className="mx-auto max-w-2xl px-4 pb-2 text-xs text-slate-400">
             Last answer: {lastUsage.input_tokens} input · {lastUsage.output_tokens} output tokens
           </p>

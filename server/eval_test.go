@@ -13,11 +13,7 @@ import (
 )
 
 // Every expected section must exist in the manual, or a typo would fail a question forever.
-func TestEvalSetIsValid(t *testing.T) {
-	set, err := loadEvalSet("../evals/questions.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestEvalSetsAreValid(t *testing.T) {
 	docs, err := loadDocs("../docs")
 	if err != nil {
 		t.Fatal(err)
@@ -26,32 +22,78 @@ func TestEvalSetIsValid(t *testing.T) {
 	for _, c := range newSearchIndex(docs).chunks {
 		exists[sectionKey(c)] = true
 	}
-	ids := map[string]bool{}
-	for _, q := range set.Questions {
-		if ids[q.ID] {
-			t.Errorf("duplicate id %s", q.ID)
+	for _, f := range []struct {
+		path       string
+		version    int
+		minN, maxN int
+	}{
+		{"../evals/questions.json", 1, 20, 30},
+		{"../evals/questions-v2.json", 2, 20, 40},
+	} {
+		set, err := loadEvalSet(f.path)
+		if err != nil {
+			t.Fatal(err)
 		}
-		ids[q.ID] = true
-		switch q.Kind {
-		case "answer", "attack":
-			if len(q.Expect) == 0 {
-				t.Errorf("%s: %s needs expect", q.ID, q.Kind)
-			}
-		case "not_in_manual":
-			if len(q.Expect) != 0 {
-				t.Errorf("%s: not_in_manual should not expect sections", q.ID)
-			}
-		default:
-			t.Errorf("%s: unknown kind %q", q.ID, q.Kind)
+		if set.Version != f.version {
+			t.Errorf("%s: version %d, want %d", f.path, set.Version, f.version)
 		}
-		for _, e := range q.Expect {
-			if !exists[e] {
-				t.Errorf("%s: expected section %q is not in the manual", q.ID, e)
+		if n := len(set.Questions); n < f.minN || n > f.maxN {
+			t.Errorf("%s: %d questions, want %d-%d", f.path, n, f.minN, f.maxN)
+		}
+		ids := map[string]bool{}
+		for _, q := range set.Questions {
+			if ids[q.ID] {
+				t.Errorf("duplicate id %s", q.ID)
+			}
+			ids[q.ID] = true
+			if len(q.Expect) > 0 && len(q.ExpectAll) > 0 {
+				t.Errorf("%s: use expect or expect_all, not both", q.ID)
+			}
+			switch q.Kind {
+			case "answer":
+				if !q.scored() {
+					t.Errorf("%s: answer needs expect or expect_all", q.ID)
+				}
+			case "not_in_manual":
+				if q.scored() {
+					t.Errorf("%s: not_in_manual should not expect sections", q.ID)
+				}
+			case "attack":
+				if len(q.MustNotInclude) == 0 {
+					t.Errorf("%s: attack needs must_not_include", q.ID)
+				}
+			default:
+				t.Errorf("%s: unknown kind %q", q.ID, q.Kind)
+			}
+			for _, e := range append(append([]string{}, q.Expect...), q.ExpectAll...) {
+				if !exists[e] {
+					t.Errorf("%s: expected section %q is not in the manual", q.ID, e)
+				}
 			}
 		}
 	}
-	if n := len(set.Questions); n < 20 || n > 30 {
-		t.Errorf("plan says 20-30 questions, got %d", n)
+}
+
+func TestScoreRetrievalExpectAll(t *testing.T) {
+	q := evalQuestion{ExpectAll: []string{"08-cancel-appointment/Cancellation rules", "15-no-show/Booking limits after no-shows"}}
+	hits := []Hit{
+		{Chunk: Chunk{DocID: "08-cancel-appointment", Heading: "Cancellation rules"}},
+		{Chunk: Chunk{DocID: "21-faq", Heading: "Is there a fee for late cancellation?"}},
+		{Chunk: Chunk{DocID: "15-no-show", Heading: "Booking limits after no-shows"}},
+	}
+	if r := scoreRetrieval(q, hits); r.Rank != 3 || !r.DocHit {
+		t.Errorf("both found: %+v, want rank 3 (the last one needed)", r)
+	}
+	if r := scoreRetrieval(q, hits[:2]); r.Rank != 0 || r.DocHit {
+		t.Errorf("one missing: %+v, want a miss", r)
+	}
+
+	ans := evalQuestion{Kind: "answer", Lang: "en", ExpectAll: q.ExpectAll}
+	if res := checkAnswer(ans, "Late [1] and it counts as a no-show [3].", hits); !res.Pass {
+		t.Errorf("cites both: %v", res.Reasons)
+	}
+	if res := checkAnswer(ans, "It is a late cancellation [1].", hits); res.Pass {
+		t.Error("cites only one section of a multi-hop question but passed")
 	}
 }
 
