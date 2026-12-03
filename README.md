@@ -1,0 +1,51 @@
+# ai-doc-assistant
+
+Ask questions about a system manual and get answers with citations to the exact section.
+
+- **Web:** React + TypeScript + Vite + Tailwind
+- **Server:** Go (Gin)
+- **Model:** Claude API
+- **Data:** a fictional clinic appointment system manual (`docs/`, 21 topics)
+
+> Work in progress. Status: streaming chat with `[n]` citations; keyword search (BM25) or embedding search (Voyage AI). Not yet tried against the real APIs.
+
+## Run locally
+
+```sh
+cd server
+cp .env.example .env   # then put your ANTHROPIC_API_KEY in .env
+go run .               # http://localhost:8080/api/health
+```
+
+No API key yet? Set `MOCK_LLM=true` in `server/.env`. The chat then streams a canned answer
+instead of calling Claude, so you can try the UI for free. Put `mock-error` in a question to see the error state.
+
+```sh
+cd web
+npm install
+npm run dev         # http://localhost:5173
+```
+
+## Evals
+
+30 questions with expected answers, fixed before the first run ([evals/README.md](evals/README.md)).
+`cd server && go run . eval` scores retrieval for free; `go run . eval -answers` also asks Claude.
+
+Retrieval results, 2026-12-03 (right section in the top 4 sections sent to the model; MRR = how high it ranks):
+
+| Questions | Keyword (BM25) | Embeddings (Voyage `voyage-4`) |
+|---|---|---|
+| English (18) | 17/18 (94%), MRR 0.86 | 18/18 (100%), MRR 1.00 |
+| Thai (7) | 1/7 (14%), MRR 0.04 | 7/7 (100%), MRR 1.00 |
+
+Keyword search cannot match Thai questions to an English manual, and misses synonyms ("move" vs "reschedule").
+Embeddings fix both on this set. With every question now ranked first, the set is too easy to measure further
+search changes; a harder set is the next step. Answer quality (citations, "not in the manual", attacks) is not measured yet.
+
+## Roadmap
+
+1. Streaming chat with Claude
+2. Answers grounded in the manual, with citations
+3. Eval set (English + Thai questions) with a scoring script
+4. Embedding search, measured against the same evals
+5. Prompt-injection and patient-data safety checks

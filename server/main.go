@@ -1,0 +1,112 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	if err := loadDotEnv(".env"); err != nil {
+		log.Fatalf("read .env: %v", err)
+	}
+
+	docsDir := getenv("DOCS_DIR", "../docs")
+	docs, err := loadDocs(docsDir)
+	if err != nil {
+		log.Fatalf("load docs: %v", err)
+	}
+	log.Printf("loaded %d manual topics from %s", len(docs), docsDir)
+
+	// "go run . eval [-answers]" scores the question set in ../evals and exits. See evals/README.md.
+	if len(os.Args) > 1 && os.Args[1] == "eval" {
+		if err := runEval(os.Args[2:], docs, getenv("CLAUDE_MODEL", "claude-opus-5-5")); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	mock := getenv("MOCK_LLM", "") == "true"
+	noKey := os.Getenv("ANTHROPIC_API_KEY") == "" && os.Getenv("ANTHROPIC_AUTH_TOKEN") == ""
+	switch {
+	case mock:
+		log.Print("MOCK_LLM=true: /api/ask streams a canned answer; Claude is not called")
+	case noKey:
+		log.Print("warning: ANTHROPIC_API_KEY is not set; /api/ask will fail. Put it in server/.env (or set MOCK_LLM=true)")
+	}
+	index, err := newRetriever(context.Background(), os.Getenv("SEARCH"), docs)
+	if err != nil {
+		log.Printf("warning: %v; using keyword search", err)
+		index = keywordRetriever{newSearchIndex(docs)}
+	} else if vi, ok := index.(*vectorIndex); ok {
+		// While serving, a failed embedding call falls back to keyword search instead of failing the question.
+		index = fallbackRetriever{primary: vi, backup: keywordRetriever{newSearchIndex(docs)},
+			onFail: func(err error) { log.Printf("embedding search failed, used keyword search: %v", err) }}
+	}
+	log.Printf("search: %s", index.name())
+
+	ask := &askHandler{
+		client:    anthropic.NewClient(), // reads ANTHROPIC_API_KEY
+		model:     getenv("CLAUDE_MODEL", "claude-opus-5-5"),
+		index:     index,
+		noKey:     noKey,
+		mock:      mock,
+		mockDelay: 60 * time.Millisecond,
+	}
+
+	r := gin.Default()
+	r.GET("/api/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	r.GET("/api/docs", func(c *gin.Context) {
+		c.JSON(http.StatusOK, docs)
+	})
+	r.POST("/api/ask", ask.handle)
+
+	addr := ":" + getenv("PORT", "8080")
+	if err := r.Run(addr); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// newRetriever builds the search named by mode: "bm25", "voyage", or "" (voyage when
+// VOYAGE_API_KEY is set, otherwise bm25). Building "voyage" embeds the manual (cached on disk).
+func newRetriever(ctx context.Context, mode string, docs []Doc) (retriever, error) {
+	key := os.Getenv("VOYAGE_API_KEY")
+	if mode == "" {
+		mode = "bm25"
+		if key != "" {
+			mode = "voyage"
+		}
+	}
+	switch mode {
+	case "bm25":
+		return keywordRetriever{newSearchIndex(docs)}, nil
+	case "voyage":
+		if key == "" {
+			return nil, fmt.Errorf("SEARCH=voyage needs VOYAGE_API_KEY in server/.env")
+		}
+		model := getenv("VOYAGE_MODEL", "voyage-4")
+		cache := loadEmbedCache(getenv("EMBED_CACHE_DIR", ".cache") + "/embeddings-" + model + ".json")
+		ix, err := newVectorIndex(ctx, newVoyageClient(key, model), cache, docs)
+		if err != nil {
+			return nil, fmt.Errorf("build embedding index: %w", err)
+		}
+		return ix, nil
+	default:
+		return nil, fmt.Errorf("unknown SEARCH=%q (use bm25 or voyage)", mode)
+	}
+}
+
+func getenv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

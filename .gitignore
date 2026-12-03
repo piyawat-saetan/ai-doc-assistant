@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.local
+server/ai-doc-assistant
+server/*.exe
+.DS_Store
+server/.cache/
+*.tsbuildinfo
