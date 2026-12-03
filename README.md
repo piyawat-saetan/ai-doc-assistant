@@ -39,8 +39,18 @@ Retrieval results, 2026-12-03 (right section in the top 4 sections sent to the m
 | Thai (7) | 1/7 (14%), MRR 0.04 | 7/7 (100%), MRR 1.00 |
 
 Keyword search cannot match Thai questions to an English manual, and misses synonyms ("move" vs "reschedule").
-Embeddings fix both on this set. With every question now ranked first, the set is too easy to measure further
-search changes; a harder set is the next step. Answer quality (citations, "not in the manual", attacks) is not measured yet.
+Embeddings fix both on this set, but rank every question first, so v1 is too easy to measure further changes.
+
+**v2** (32 harder questions: paraphrases, informal Thai, look-alike topics, questions needing two sections):
+
+| Questions | Keyword (BM25) | Embeddings (Voyage `voyage-4`) |
+|---|---|---|
+| English (16) | 9/16 (56%), MRR 0.40 | 16/16 (100%), MRR 0.83 |
+| Thai (8) | 0/8 (0%), MRR 0.00 | 8/8 (100%), MRR 0.94 |
+| Needs two sections (3) | 1/3, MRR 0.11 | 3/3, MRR 0.44 |
+
+Embeddings still find every needed section in the top 4; the room left is in ranking (MRR), most of all for questions
+that need two sections. Answer quality (citations, "not in the manual", attacks) is not measured yet.
 
 ## Roadmap
 
