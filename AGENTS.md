@@ -16,6 +16,8 @@ React (web/) + Go (server/) + Claude API. Learning project, will be public on Gi
 | Path | What |
 |---|---|
 | `docs/NN-topic.md` | One manual topic per file. `#` = topic title, `##` = sections (chunk boundaries). |
+| `docs/th/` | Thai translation. Same file names, same sections in the same order (a test checks). Change both languages together |
+| `web/src/i18n.ts`, `web/src/suggestions.json` | Interface text and example questions, English + Thai. No hard-coded text in components |
 | `server/` | Go API (Gin). `GET /api/health`, `GET /api/docs`, `POST /api/ask`; serves the built web app when `WEB_DIR` is set. `DEMO=true` = public demo: never calls a paid API |
 | `Dockerfile`, `render.yaml` | Public demo image (web + API, `DEMO=true`) and its Render free-plan service. Never put API keys in `render.yaml` |
 | `web/` | React + TypeScript + Vite + Tailwind chat UI |

@@ -14,6 +14,9 @@ type Doc struct {
 	Sections []Section `json:"sections"`
 }
 
+// overviewHeading names the text before the first "##".
+const overviewHeading = "Overview"
+
 // Section is the text under one "##" heading. Sections are the chunks used for retrieval later.
 type Section struct {
 	Heading string `json:"heading"`
@@ -62,7 +65,7 @@ func parseDoc(id, src string) Doc {
 		default:
 			if cur == nil {
 				// Text before the first "##" becomes an "Overview" section.
-				cur = &Section{Heading: "Overview"}
+				cur = &Section{Heading: overviewHeading}
 			}
 			body = append(body, line)
 		}

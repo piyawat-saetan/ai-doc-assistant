@@ -1,5 +1,5 @@
 # One image that serves the web app and the API. Built for the public demo (see render.yaml):
-# DEMO=true means canned answers and keyword search, so no paid API is ever called.
+# DEMO=true means answers quote the manual and search is by keyword, so no paid API is ever called.
 
 FROM node:24-alpine AS web
 WORKDIR /web
