@@ -20,6 +20,7 @@ React (web/) + Go (server/) + Claude API. Learning project, will be public on Gi
 | `web/src/i18n.ts`, `web/src/suggestions.json` | Interface text and example questions, English + Thai. No hard-coded text in components |
 | `server/` | Go API (Gin). `GET /api/health`, `GET /api/docs`, `POST /api/ask`; serves the built web app when `WEB_DIR` is set. `DEMO=true` = public demo: never calls a paid API |
 | `Dockerfile`, `render.yaml` | Public demo image (web + API, `DEMO=true`) and its Render free-plan service. Never put API keys in `render.yaml` |
+| `web/src/demo/` | Browser copy of the server's demo search, for GitHub Pages. Change it together with `server/search.go`, `lang.go`, `mock.go`; after an intended change to those or to the manual: `cd server && UPDATE_GOLDEN=1 go test -run TestDemoGolden .` |
 | `web/` | React + TypeScript + Vite + Tailwind chat UI |
 
 ## Commands
@@ -27,6 +28,6 @@ React (web/) + Go (server/) + Claude API. Learning project, will be public on Gi
 | Where | Check after editing |
 |---|---|
 | `server/` | `go vet ./...` and `go test ./...` |
-| `web/` | `npm run lint` (type check) |
+| `web/` | `npm run lint` (type check) and `npm test` (browser demo = server demo) |
 
 Run locally: `cd server && go run .` (port 8080) and `cd web && npm run dev` (port 5173, proxies `/api` to 8080).

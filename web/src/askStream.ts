@@ -18,7 +18,7 @@ export type DoneInfo = {
   message?: string
 }
 
-type Handlers = {
+export type AskHandlers = {
   onSources: (sources: Source[]) => void
   onDelta: (text: string) => void
   onDone: (info: DoneInfo) => void
@@ -27,7 +27,7 @@ type Handlers = {
 
 // POST the conversation to /api/ask and read the Server-Sent Events it streams back.
 // EventSource only supports GET, so the stream is parsed by hand from fetch().
-export async function askStream(messages: ChatMessage[], signal: AbortSignal, h: Handlers) {
+export async function askStream(messages: ChatMessage[], signal: AbortSignal, h: AskHandlers) {
   const res = await fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
