@@ -2,6 +2,8 @@
 
 Ask questions about a system manual, in English or Thai, and get answers with citations to the exact section.
 
+**[Try the live demo](https://piyawat-saetan.github.io/ai-doc-assistant/)** (free, no sign-up, no AI model called)
+
 | Example questions (English) | Answer from the manual (Thai) |
 |---|---|
 | ![Start page with example questions by topic](screenshots/home-en.png) | ![A Thai answer with numbered sources](screenshots/answer-th.png) |
@@ -32,7 +34,13 @@ npm install
 npm run dev         # http://localhost:5173
 ```
 
-## Demo (free to run)
+## Live demo on GitHub Pages
+
+GitHub Pages cannot run the Go server, so `npm run build:pages` makes a static build where the browser does the keyword search
+(`web/src/demo/`, a TypeScript copy of the server's demo mode). `npm test` checks that both give the same sections, scores and
+answers on over 100 questions. `.github/workflows/pages.yml` tests and publishes it on every push to `main`.
+
+## Demo with the server (free to run)
 
 `DEMO=true` is for a public deployment: answers quote the best-matching section and search is keyword-only, so neither
 Claude nor Voyage is called, whatever keys are set. The page says so in a banner. The manual search and the `[n]` citations are real.

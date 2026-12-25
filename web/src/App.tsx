@@ -4,6 +4,9 @@ import { askStream, type ChatMessage, type DoneInfo, type Source } from './askSt
 import { initialLang, LANGS, saveLang, STRINGS, type Lang } from './i18n'
 import { Suggestions } from './Suggestions'
 
+// The GitHub Pages build has no server: demo answers are made in the browser.
+const STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true'
+
 type Status = 'idle' | 'streaming'
 
 export default function App() {
@@ -14,7 +17,7 @@ export default function App() {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [lastUsage, setLastUsage] = useState<DoneInfo | null>(null)
-  const [demo, setDemo] = useState(false)
+  const [demo, setDemo] = useState(STATIC_DEMO)
   const abortRef = useRef<AbortController | null>(null)
   const mainRef = useRef<HTMLElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -28,6 +31,7 @@ export default function App() {
 
   // The public demo (server started with DEMO=true) shows a notice that answers only quote the manual.
   useEffect(() => {
+    if (STATIC_DEMO) return
     fetch('/api/health')
       .then((res) => (res.ok ? res.json() : null))
       .then((health) => setDemo(Boolean(health?.demo)))
@@ -70,7 +74,8 @@ export default function App() {
       })
 
     try {
-      await askStream(history, controller.signal, {
+      const ask = STATIC_DEMO ? (await import('./demo')).askDemo : askStream
+      await ask(history, controller.signal, {
         onSources: setSources,
         onDelta: appendToAnswer,
         onDone: (info) => {
