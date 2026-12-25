@@ -62,12 +62,12 @@ func TestMockStreamsAnswerAndDone(t *testing.T) {
 	}
 }
 
-// The public demo must not tell visitors to edit server/.env.
-func TestMockDemoHint(t *testing.T) {
+// The public demo must not show setup steps or the [mock] test text.
+func TestMockDemoAnswer(t *testing.T) {
 	for _, q := range []string{"How do I cancel?", "ยกเลิกนัดยังไง"} {
 		got := deltaText(t, askMock(t, context.Background(), &askHandler{mock: true, demo: true}, q))
-		if strings.Contains(got, ".env") || !strings.Contains(got, "[n]") {
-			t.Errorf("%s: demo answer should explain the demo, got:\n%s", q, got)
+		if got == "" || strings.Contains(got, ".env") || strings.Contains(got, "[mock]") {
+			t.Errorf("%s: demo answer should be for visitors, got:\n%s", q, got)
 		}
 	}
 }

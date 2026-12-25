@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Answer } from './Answer'
 import { askStream, type ChatMessage, type DoneInfo, type Source } from './askStream'
+import { initialLang, LANGS, saveLang, STRINGS, type Lang } from './i18n'
+import { Suggestions } from './Suggestions'
 
 type Status = 'idle' | 'streaming'
 
 export default function App() {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const [showExamples, setShowExamples] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<Status>('idle')
@@ -12,9 +16,17 @@ export default function App() {
   const [lastUsage, setLastUsage] = useState<DoneInfo | null>(null)
   const [demo, setDemo] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const t = STRINGS[lang]
 
-  // The public demo (server started with DEMO=true) shows a notice that answers are canned.
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.title = t.title
+    saveLang(lang)
+  }, [lang, t])
+
+  // The public demo (server started with DEMO=true) shows a notice that answers only quote the manual.
   useEffect(() => {
     fetch('/api/health')
       .then((res) => (res.ok ? res.json() : null))
@@ -23,16 +35,18 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages])
+    if (messages.length > 0) bottomRef.current?.scrollIntoView({ block: 'end' })
+    else mainRef.current?.scrollTo({ top: 0 }) // the empty page starts with the examples
+  }, [messages, showExamples])
 
-  async function send() {
-    const question = input.trim()
+  async function send(text: string) {
+    const question = text.trim()
     if (!question || status === 'streaming') return
 
     const history: ChatMessage[] = [...messages, { role: 'user', content: question }]
     setMessages([...history, { role: 'assistant', content: '' }])
     setInput('')
+    setShowExamples(false)
     setError(null)
     setStatus('streaming')
 
@@ -62,17 +76,13 @@ export default function App() {
         onDone: (info) => {
           setLastUsage(info)
           if (info.message) setError(info.message)
-          if (info.stop_reason === 'max_tokens') setError('The answer was cut off because it hit the length limit.')
+          if (info.stop_reason === 'max_tokens') setError(t.cutOff)
         },
         onError: setError,
       })
     } catch (e) {
       if ((e as Error).name !== 'AbortError')
-        setError(
-          demo
-            ? 'Cannot reach the server. The free demo sleeps when idle and can take a minute to wake up; try again shortly.'
-            : 'Cannot reach the server. Is "go run ." running in server/?',
-        )
+        setError(demo ? t.offlineDemo : t.offline)
     } finally {
       abortRef.current = null
       setStatus('idle')
@@ -93,46 +103,66 @@ export default function App() {
     setMessages([])
     setError(null)
     setLastUsage(null)
+    setShowExamples(false)
   }
 
   const streaming = status === 'streaming'
 
   return (
     <div className="flex h-dvh flex-col bg-slate-50 text-slate-800">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <div>
-          <h1 className="text-base font-semibold">Manual Assistant</h1>
-          <p className="text-xs text-slate-500">Clinic Appointment System (fictional) · answers cite the manual</p>
+          <h1 className="text-base font-semibold">{t.title}</h1>
+          <p className="text-xs text-slate-500">{t.subtitle}</p>
         </div>
-        <button
-          type="button"
-          onClick={newChat}
-          disabled={messages.length === 0}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40"
-        >
-          New chat
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <label htmlFor="lang" className="sr-only">
+            {t.language}
+          </label>
+          <select
+            id="lang"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+            className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm hover:bg-slate-100"
+          >
+            {LANGS.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={newChat}
+            disabled={messages.length === 0}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm whitespace-nowrap hover:bg-slate-100 disabled:opacity-40"
+          >
+            {t.newChat}
+          </button>
+        </div>
       </header>
 
       {demo && (
         <p className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
-          <strong className="font-semibold">Demo:</strong> answers are canned, so this page costs nothing to run. The manual
-          search and the [n] citations are real (keyword search, so Thai questions find nothing here).{' '}
+          <strong className="font-semibold">{t.demoLabel}</strong> {t.demoNote}{' '}
           <a
             href="https://github.com/piyawat-saetan/ai-doc-assistant"
             className="underline hover:text-blue-700"
             target="_blank"
             rel="noreferrer"
           >
-            Source and eval results
+            {t.sourceLink}
           </a>
         </p>
       )}
 
-      <main className="flex-1 overflow-y-auto">
+      <main ref={mainRef} className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
           {messages.length === 0 && (
-            <p className="text-sm text-slate-500">Ask a question about the appointment system, in English or Thai.</p>
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold">{t.introTitle}</h2>
+              <p className="text-sm text-slate-600">{t.intro}</p>
+            </div>
           )}
 
           {messages.map((m, i) => (
@@ -147,9 +177,9 @@ export default function App() {
                 {m.role === 'user' ? (
                   m.content
                 ) : m.content ? (
-                  <Answer content={m.content} sources={m.sources} />
+                  <Answer content={m.content} sources={m.sources} t={t} />
                 ) : streaming && i === messages.length - 1 ? (
-                  <span className="text-slate-400">Thinking…</span>
+                  <span className="text-slate-400">{t.thinking}</span>
                 ) : null}
               </div>
             </div>
@@ -160,20 +190,33 @@ export default function App() {
               {error}
             </p>
           )}
+          {(messages.length === 0 || showExamples) && <Suggestions lang={lang} disabled={streaming} onPick={send} />}
           <div ref={bottomRef} />
         </div>
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
+        {messages.length > 0 && (
+          <div className="mx-auto max-w-2xl px-4 pt-2">
+            <button
+              type="button"
+              aria-expanded={showExamples}
+              onClick={() => setShowExamples((v) => !v)}
+              className="text-xs text-blue-800 underline hover:text-blue-600"
+            >
+              {showExamples ? t.hideExamples : t.showExamples}
+            </button>
+          </div>
+        )}
         <form
           className="mx-auto flex max-w-2xl gap-2 px-4 py-3"
           onSubmit={(e) => {
             e.preventDefault()
-            send()
+            send(input)
           }}
         >
           <label htmlFor="question" className="sr-only">
-            Question
+            {t.question}
           </label>
           <textarea
             id="question"
@@ -184,15 +227,15 @@ export default function App() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                send()
+                send(input)
               }
             }}
-            placeholder="How do I cancel an appointment?"
+            placeholder={t.placeholder}
             className="flex-1 resize-none rounded border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
           />
           {streaming ? (
             <button type="button" onClick={stop} className="rounded bg-slate-700 px-4 text-sm font-medium text-white hover:bg-slate-800">
-              Stop
+              {t.stop}
             </button>
           ) : (
             <button
@@ -200,13 +243,13 @@ export default function App() {
               disabled={!input.trim()}
               className="rounded bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-40"
             >
-              Send
+              {t.send}
             </button>
           )}
         </form>
         {lastUsage && !demo && (
           <p className="mx-auto max-w-2xl px-4 pb-2 text-xs text-slate-400">
-            Last answer: {lastUsage.input_tokens} input · {lastUsage.output_tokens} output tokens
+            {t.usage(lastUsage.input_tokens, lastUsage.output_tokens)}
           </p>
         )}
       </footer>

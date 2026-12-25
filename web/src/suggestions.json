@@ -1,0 +1,53 @@
+[
+  {
+    "id": "start",
+    "items": [
+      { "doc": "01-sign-in", "en": "I forgot my password", "th": "ลืมรหัสผ่านต้องทำยังไง" },
+      { "doc": "02-home-and-menus", "en": "What is in the main menu?", "th": "เมนูหลักมีอะไรบ้าง" },
+      { "doc": "18-user-roles", "en": "What can a nurse or doctor role do?", "th": "บทบาทไหนรวมผู้ป่วยที่ซ้ำกันได้" }
+    ]
+  },
+  {
+    "id": "patients",
+    "items": [
+      { "doc": "03-register-patient", "en": "Which fields are required for a new patient?", "th": "ลงทะเบียนผู้ป่วยต้องกรอกช่องที่จำเป็นอะไรบ้าง" },
+      { "doc": "04-search-patient", "en": "What can I type in the search box?", "th": "ค้นหาผู้ป่วยจากอะไรได้บ้าง" },
+      { "doc": "05-edit-patient", "en": "How do I merge duplicate records?", "th": "รวมประวัติที่ซ้ำกันยังไง" }
+    ]
+  },
+  {
+    "id": "appointments",
+    "items": [
+      { "doc": "06-book-appointment", "en": "What are the booking rules?", "th": "กติกาการจองมีอะไรบ้าง" },
+      { "doc": "07-reschedule-appointment", "en": "What are the rescheduling rules?", "th": "เลื่อนนัดได้กี่ครั้ง" },
+      { "doc": "08-cancel-appointment", "en": "What are the cancellation rules?", "th": "กติกาการยกเลิกนัดเป็นยังไง" },
+      { "doc": "09-recurring-appointments", "en": "How do I create a recurring series?", "th": "สร้างชุดนัดต่อเนื่องยังไง" },
+      { "doc": "16-print-appointment-card", "en": "What does the appointment card show?", "th": "บนบัตรนัดมีข้อมูลอะไรบ้าง" }
+    ]
+  },
+  {
+    "id": "frontdesk",
+    "items": [
+      { "doc": "12-check-in", "en": "When does check-in open?", "th": "เช็คอินได้ตั้งแต่กี่นาทีก่อนเวลานัด" },
+      { "doc": "13-waiting-queue", "en": "How do I call the next patient in the queue?", "th": "เรียกคิวถัดไปยังไง" },
+      { "doc": "15-no-show", "en": "How do I undo a no-show?", "th": "ยกเลิกสถานะไม่มาตามนัดยังไง" },
+      { "doc": "14-reminders", "en": "Are reminders sent by SMS or LINE?", "th": "ส่งข้อความทาง LINE หรือ SMS" }
+    ]
+  },
+  {
+    "id": "admin",
+    "items": [
+      { "doc": "10-doctor-schedules", "en": "How do I set a doctor's weekly schedule?", "th": "ตั้งตารางแพทย์ประจำสัปดาห์ยังไง" },
+      { "doc": "11-clinic-holidays", "en": "How do I add a holiday?", "th": "เพิ่มวันหยุดคลินิกยังไง" },
+      { "doc": "17-daily-report", "en": "Can I export the report to Excel?", "th": "ส่งออกรายงานเป็น Excel ได้ไหม" },
+      { "doc": "19-clinic-settings", "en": "How do I turn on online booking?", "th": "เปิดให้จองออนไลน์ยังไง" }
+    ]
+  },
+  {
+    "id": "help",
+    "items": [
+      { "doc": "20-common-errors", "en": "What does \"Slot no longer available\" mean?", "th": "ขึ้นว่า \"ช่วงเวลานี้ไม่ว่างแล้ว\" คืออะไร" },
+      { "doc": "21-faq", "en": "Does the system work on a tablet?", "th": "ใช้ระบบบนแท็บเล็ตได้ไหม" }
+    ]
+  }
+]

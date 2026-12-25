@@ -33,7 +33,7 @@ func main() {
 	}
 
 	// DEMO=true is for a public deployment: it must never spend money, whatever keys are set.
-	// Answers are canned (mock) and search is keyword-only, so neither Claude nor Voyage is called.
+	// Answers quote the manual (mock) and search is keyword-only, so neither Claude nor Voyage is called.
 	demo := getenv("DEMO", "") == "true"
 	mock := demo || getenv("MOCK_LLM", "") == "true"
 	searchMode := os.Getenv("SEARCH")
@@ -41,23 +41,26 @@ func main() {
 	switch {
 	case demo:
 		searchMode = "bm25"
-		log.Print("DEMO=true: canned answers and keyword search; no paid API is called")
+		log.Print("DEMO=true: answers quote the manual, keyword search only; no paid API is called")
 	case mock:
 		log.Print("MOCK_LLM=true: /api/ask streams a canned answer; Claude is not called")
 	case noKey:
 		log.Print("warning: ANTHROPIC_API_KEY is not set; /api/ask will fail. Put it in server/.env (or set MOCK_LLM=true)")
 	}
-	index, err := newRetriever(context.Background(), searchMode, docs)
+	thaiDocs, err := loadThaiDocs(docsDir)
 	if err != nil {
-		log.Printf("warning: %v; using keyword search", err)
-		index = keywordRetriever{newSearchIndex(docs)}
-	} else if vi, ok := index.(*vectorIndex); ok {
-		// While serving, a failed embedding call falls back to keyword search instead of failing the question.
-		index = fallbackRetriever{primary: vi, backup: keywordRetriever{newSearchIndex(docs)},
-			onFail: func(err error) { log.Printf("embedding search failed, used keyword search: %v", err) }}
+		log.Fatalf("load Thai docs: %v", err)
+	}
+	index := langRetriever{
+		en: servingRetriever(searchMode, docs, newSearchIndex(docs)),
+		th: servingRetriever(searchMode, thaiDocs, newThaiSearchIndex(thaiDocs)),
 	}
 	log.Printf("search: %s", index.name())
 
+	mockDelay := 60 * time.Millisecond
+	if demo {
+		mockDelay = 20 * time.Millisecond // demo answers are longer
+	}
 	ask := &askHandler{
 		client:    anthropic.NewClient(), // reads ANTHROPIC_API_KEY
 		model:     getenv("CLAUDE_MODEL", "claude-opus-5-5"),
@@ -65,7 +68,7 @@ func main() {
 		noKey:     noKey,
 		mock:      mock,
 		demo:      demo,
-		mockDelay: 60 * time.Millisecond,
+		mockDelay: mockDelay,
 	}
 
 	r := gin.Default()
@@ -86,6 +89,22 @@ func main() {
 	if err := r.Run(addr); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// servingRetriever is newRetriever for the chat: any embedding problem, at startup or later,
+// falls back to the keyword index instead of failing the question.
+func servingRetriever(mode string, docs []Doc, keyword *searchIndex) retriever {
+	backup := keywordRetriever{keyword}
+	r, err := newRetriever(context.Background(), mode, docs)
+	if err != nil {
+		log.Printf("warning: %v; using keyword search", err)
+		return backup
+	}
+	if _, ok := r.(*vectorIndex); !ok {
+		return backup
+	}
+	return fallbackRetriever{primary: r, backup: backup,
+		onFail: func(err error) { log.Printf("embedding search failed, used keyword search: %v", err) }}
 }
 
 // newRetriever builds the search named by mode: "bm25", "voyage", or "" (voyage when
